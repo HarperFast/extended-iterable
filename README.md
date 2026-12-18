@@ -90,7 +90,7 @@ A `mapError` callback can return a value to continue iterating, or throw an erro
 
 ## Releasing
 
-To release, set the new `version` in `package.json` through a PR, without `+build` metadata, which npm drops, then publish a GitHub release tagged `v` plus that version, such as `v1.0.6`. The [publish workflow](.github/workflows/publish.yaml) then builds, tests and publishes that version to npm through npm trusted publishing. Mark the release as a pre-release exactly when the version has a `-` suffix, such as `2.0.0-next.0`: pre-releases go to the `next` dist-tag and other releases to `latest`. npm refuses a release older than the newest one it already has, so `latest` never moves backward.
+To release, set the new `version` in `package.json` through a PR, without `+build` metadata, which npm drops, then publish a GitHub release tagged `v` plus that version, such as `v1.0.6`. The [publish workflow](.github/workflows/publish.yaml) then builds, tests and publishes that version to npm through npm trusted publishing. Mark the release as a pre-release exactly when the version has a `-` suffix, such as `2.0.0-next.0`: pre-releases go to the `next` dist-tag and other releases to `latest`. npm refuses a stable release older than the newest stable version it already has.
 
 ## License
 
