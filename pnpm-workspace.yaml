@@ -1,0 +1,2 @@
+# pnpm installs a dependency version only once it has been on npm for 3 days
+minimumReleaseAge: 4320

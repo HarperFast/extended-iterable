@@ -33,5 +33,6 @@
   ],
   "devDependencies": {
     "rollup": "^4.53.3"
-  }
+  },
+  "packageManager": "pnpm@12.29.0"
 }
