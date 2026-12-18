@@ -26,7 +26,7 @@ jobs:
             echo "::error::release tag $TAG_NAME does not match package.json version $version; tag the release v$version"
             exit 1
           fi
-          case "$version" in *-*) suffixed=true ;; *) suffixed=false ;; esac
+          case "${version%%+*}" in *-*) suffixed=true ;; *) suffixed=false ;; esac
           if [ "$PRERELEASE" != "$suffixed" ]; then
             echo "::error::mark the release as a pre-release exactly when its version has a -suffix ($version, pre-release: $PRERELEASE)"
             exit 1
@@ -51,15 +51,20 @@ jobs:
         with:
           name: dist
           path: dist/
+          if-no-files-found: error
+          overwrite: true
 
   publish:
     name: Publish
     needs: build
     runs-on: ubuntu-latest
     environment: Release
+    concurrency:
+      group: npm-publish
+      cancel-in-progress: false
     permissions:
       contents: read
-      id-token: write
+      id-token: write # can mint npm publish tokens, so this job runs no dependency or third-party action code
     outputs:
       version: ${{ steps.publish.outputs.version }}
       published: ${{ steps.publish.outputs.published }}
@@ -78,7 +83,6 @@ jobs:
           node-version: 24
           registry-url: "https://registry.npmjs.org/"
 
-      # this job can mint npm publish tokens, so it runs no dependency or third-party action code
       - name: Download the tested build
         uses: actions/download-artifact@v4
         with:
@@ -91,19 +95,37 @@ jobs:
           name=$(jq -r .name package.json)
           version=$(jq -r .version package.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          if [ "$(npm view "$name@$version" version)" = "$version" ]; then
+          # prints the SemVer precedence of $1 against $2: -1, 0 or 1
+          compare() {
+            node -e '
+              const parse = (v) => { const [core, pre] = v.split("+")[0].split(/-(.*)/s); return [core.split(".").map(Number), pre === undefined ? [] : pre.split(".")]; };
+              const id = (x, y) => { const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y); return nx && ny ? Math.sign(x - y) : nx !== ny ? (nx ? -1 : 1) : x < y ? -1 : x > y ? 1 : 0; };
+              const [[ca, pa], [cb, pb]] = [parse(process.argv[1]), parse(process.argv[2])];
+              let order = 0;
+              for (let i = 0; i < 3 && !order; i++) order = Math.sign(ca[i] - cb[i]);
+              if (!order && (!pa.length || !pb.length)) order = Math.sign(pb.length - pa.length);
+              for (let i = 0; i < Math.min(pa.length, pb.length) && !order; i++) order = id(pa[i], pb[i]);
+              if (!order) order = Math.sign(pa.length - pb.length);
+              console.log(order);
+            ' "$1" "$2"
+          }
+          current=$(npm view "$name" "dist-tags.$TAG")
+          existing=$(npm view "$name@$version" version)
+          if [ "$existing" = "$version" ]; then
             built_from=$(npm view "$name@$version" gitHead)
             if [ "$built_from" != "$(git rev-parse HEAD)" ]; then
               echo "::error::npm already has $name@$version, built from ${built_from:-an unknown commit} rather than this release's commit; release a new version"
+              exit 1
+            fi
+            if [ "$(compare "${current:-0.0.0-0}" "$version")" = -1 ]; then
+              echo "::error::npm has $name@$version, but its $TAG dist-tag is at ${current:-nothing}; run npm dist-tag add $name@$version $TAG"
               exit 1
             fi
             echo "$name@$version is already on npm from this release"
             echo "published=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          current=$(npm view "$name" "dist-tags.$TAG")
-          # ~ sorts a prerelease before its release, as SemVer does
-          if [ -n "$current" ] && [ "$(printf '%s\n%s\n' "$current" "$version" | sed 's/-/~/' | sort -V | tail -n 1 | sed 's/~/-/')" != "$version" ]; then
+          if [ -n "$current" ] && [ "$(compare "$current" "$version")" = 1 ]; then
             echo "::error::npm's $TAG dist-tag is already at $current, newer than $version"
             exit 1
           fi
