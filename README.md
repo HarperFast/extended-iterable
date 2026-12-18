@@ -90,7 +90,7 @@ A `mapError` callback can return a value to continue iterating, or throw an erro
 
 ## Releasing
 
-Every merge to `main` publishes to npm through the [publish workflow](.github/workflows/publish.yaml), using npm trusted publishing. If the `package.json` version is already on npm, the workflow increments its last number (the patch, or the `N` of `-next.N`) and commits that to `main`, so a prerelease line continues until a PR sets a release version. Otherwise it publishes the version as-is, so a PR chooses a minor, major or `-next.N` prerelease by setting `version` itself. Prereleases go to the `next` dist-tag. If a release run fails, re-run it: the re-run resumes the same version.
+To release, publish a GitHub release tagged `v` plus the `package.json` version, such as `v1.0.2`. The [publish workflow](.github/workflows/publish.yaml) then builds, tests and publishes that version to npm through npm trusted publishing. A release marked as a pre-release goes to the `next` dist-tag; any other goes to `latest`.
 
 ## License
 
