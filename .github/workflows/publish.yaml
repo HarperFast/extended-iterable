@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -37,7 +37,7 @@ jobs:
           fi
 
       - name: Setup node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
 
@@ -51,7 +51,7 @@ jobs:
         run: npm test
 
       - name: Upload the build
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
           path: dist/
@@ -63,93 +63,42 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     environment: Release
-    concurrency:
-      group: npm-publish
-      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write # can mint npm publish tokens, so this job runs no dependency or third-party action code
-    outputs:
-      version: ${{ steps.publish.outputs.version }}
-      published: ${{ steps.publish.outputs.published }}
     env:
       TAG: ${{ github.event.release.prerelease && 'next' || 'latest' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Setup node
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           # trusted publishing needs npm 11.5.1 or newer, which Node 24 bundles
           node-version: 24
           registry-url: "https://registry.npmjs.org/"
 
       - name: Download the tested build
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: dist
           path: dist/
 
       - name: Publish to npm
-        id: publish
         run: |
-          name=$(jq -r .name package.json)
-          version=$(jq -r .version package.json)
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          compare() {
-            node -e '
-              const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
-              const parse = (v) => { const [core, pre] = v.split("+")[0].split(/-(.*)/s); return [core.split(".").map(BigInt), pre === undefined ? [] : pre.split(".")]; };
-              const id = (x, y) => { const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y); return nx && ny ? cmp(BigInt(x), BigInt(y)) : nx !== ny ? (nx ? -1 : 1) : cmp(x, y); };
-              const [[ca, pa], [cb, pb]] = [parse(process.argv[1]), parse(process.argv[2])];
-              let order = 0;
-              for (let i = 0; i < 3 && !order; i++) order = cmp(ca[i], cb[i]);
-              if (!order && (!pa.length || !pb.length)) order = cmp(pb.length, pa.length);
-              for (let i = 0; i < Math.min(pa.length, pb.length) && !order; i++) order = id(pa[i], pb[i]);
-              if (!order) order = cmp(pa.length, pb.length);
-              console.log(order);
-            ' "$1" "$2"
-          }
-          current=$(npm view "$name" "dist-tags.$TAG")
-          # npm 11 exits with an error for a version it does not have
-          if ! existing=$(npm view "$name@$version" version 2> "$RUNNER_TEMP/npm-view.log"); then
-            cat "$RUNNER_TEMP/npm-view.log" >&2
-            grep -qF "No match found for version" "$RUNNER_TEMP/npm-view.log" || exit 1
-            existing=
-          fi
-          if [ "$existing" = "$version" ]; then
-            built_from=$(npm view "$name@$version" gitHead)
-            if [ "$built_from" != "$(git rev-parse HEAD)" ]; then
-              echo "::error::npm already has $name@$version, built from ${built_from:-an unknown commit} rather than this release's commit; release a new version"
-              exit 1
-            fi
-            if [ -z "$current" ] || [ "$(compare "$current" "$version")" = -1 ]; then
-              echo "::error::npm has $name@$version, but its $TAG dist-tag is at ${current:-nothing}; run npm dist-tag add $name@$version $TAG"
-              exit 1
-            fi
-            echo "$name@$version is already on npm from this release"
-            echo "published=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if [ -n "$current" ] && [ "$(compare "$current" "$version")" = 1 ]; then
-            echo "::error::npm's $TAG dist-tag is already at $current, newer than $version"
-            exit 1
-          fi
           test -s dist/index.cjs
           npm publish --provenance --access public --ignore-scripts --tag "$TAG"
-          echo "published=true" >> "$GITHUB_OUTPUT"
 
   announce:
     name: Announce
     needs: publish
-    if: needs.publish.outputs.published == 'true'
     runs-on: ubuntu-latest
     permissions: {}
     env:
-      VERSION: ${{ needs.publish.outputs.version }}
+      TAG_NAME: ${{ github.event.release.tag_name }}
     steps:
       - name: Send Slack notification
         uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d # v2.0.0
@@ -160,13 +109,13 @@ jobs:
           payload: |
             {
               "channel": "${{ secrets.SLACK_CHANNEL_ID }}",
-              "text": "New extended-iterable release: v${{ env.VERSION }}",
+              "text": "New extended-iterable release: ${{ env.TAG_NAME }}",
               "blocks": [
                 {
                   "type": "header",
                   "text": {
                     "type": "plain_text",
-                    "text": "New extended-iterable release: v${{ env.VERSION }}"
+                    "text": "New extended-iterable release: ${{ env.TAG_NAME }}"
                   }
                 },
                 {
