@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
@@ -37,7 +37,7 @@ jobs:
           fi
 
       - name: Setup node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
 
@@ -51,7 +51,7 @@ jobs:
         run: npm test
 
       - name: Upload the build
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dist
           path: dist/
@@ -76,19 +76,19 @@ jobs:
       TAG: ${{ github.event.release.prerelease && 'next' || 'latest' }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
       - name: Setup node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           # trusted publishing needs npm 11.5.1 or newer, which Node 24 bundles
           node-version: 24
           registry-url: "https://registry.npmjs.org/"
 
       - name: Download the tested build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: dist
           path: dist/
@@ -99,17 +99,17 @@ jobs:
           name=$(jq -r .name package.json)
           version=$(jq -r .version package.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          # prints the SemVer precedence of $1 against $2: -1, 0 or 1
           compare() {
             node -e '
-              const parse = (v) => { const [core, pre] = v.split("+")[0].split(/-(.*)/s); return [core.split(".").map(Number), pre === undefined ? [] : pre.split(".")]; };
-              const id = (x, y) => { const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y); return nx && ny ? Math.sign(x - y) : nx !== ny ? (nx ? -1 : 1) : x < y ? -1 : x > y ? 1 : 0; };
+              const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+              const parse = (v) => { const [core, pre] = v.split("+")[0].split(/-(.*)/s); return [core.split(".").map(BigInt), pre === undefined ? [] : pre.split(".")]; };
+              const id = (x, y) => { const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y); return nx && ny ? cmp(BigInt(x), BigInt(y)) : nx !== ny ? (nx ? -1 : 1) : cmp(x, y); };
               const [[ca, pa], [cb, pb]] = [parse(process.argv[1]), parse(process.argv[2])];
               let order = 0;
-              for (let i = 0; i < 3 && !order; i++) order = Math.sign(ca[i] - cb[i]);
-              if (!order && (!pa.length || !pb.length)) order = Math.sign(pb.length - pa.length);
+              for (let i = 0; i < 3 && !order; i++) order = cmp(ca[i], cb[i]);
+              if (!order && (!pa.length || !pb.length)) order = cmp(pb.length, pa.length);
               for (let i = 0; i < Math.min(pa.length, pb.length) && !order; i++) order = id(pa[i], pb[i]);
-              if (!order) order = Math.sign(pa.length - pb.length);
+              if (!order) order = cmp(pa.length, pb.length);
               console.log(order);
             ' "$1" "$2"
           }
@@ -117,7 +117,7 @@ jobs:
           # npm 11 exits with E404 for a version it does not have
           if ! existing=$(npm view "$name@$version" version 2> "$RUNNER_TEMP/npm-view.log"); then
             cat "$RUNNER_TEMP/npm-view.log" >&2
-            grep -q E404 "$RUNNER_TEMP/npm-view.log" || exit 1
+            grep -qx "npm error code E404" "$RUNNER_TEMP/npm-view.log" || exit 1
             existing=
           fi
           if [ "$existing" = "$version" ]; then
@@ -155,6 +155,7 @@ jobs:
         uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d # v2.0.0
         with:
           method: chat.postMessage
+          errors: true
           token: ${{ secrets.SLACK_BOT_TOKEN }}
           payload: |
             {
