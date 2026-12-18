@@ -114,10 +114,10 @@ jobs:
             ' "$1" "$2"
           }
           current=$(npm view "$name" "dist-tags.$TAG")
-          # npm 11 exits with E404 for a version it does not have
+          # npm 11 exits with an error for a version it does not have
           if ! existing=$(npm view "$name@$version" version 2> "$RUNNER_TEMP/npm-view.log"); then
             cat "$RUNNER_TEMP/npm-view.log" >&2
-            grep -qx "npm error code E404" "$RUNNER_TEMP/npm-view.log" || exit 1
+            grep -qF "No match found for version" "$RUNNER_TEMP/npm-view.log" || exit 1
             existing=
           fi
           if [ "$existing" = "$version" ]; then
