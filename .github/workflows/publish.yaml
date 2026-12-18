@@ -3,55 +3,128 @@ on:
   release:
     types: [published]
 
-jobs:
-  publish:
-    runs-on: ubuntu-latest
-    name: Publish
+permissions:
+  contents: read
 
+jobs:
+  build:
+    name: Build and test
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check that the release matches package.json
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          version=$(jq -r .version package.json)
+          if [ "$TAG_NAME" != "v$version" ]; then
+            echo "::error::release tag $TAG_NAME does not match package.json version $version; tag the release v$version"
+            exit 1
+          fi
+          case "$version" in *+*)
+            echo "::error::npm drops +build metadata, so set a version without it ($version)"
+            exit 1
+          esac
+          case "$version" in *-*) suffixed=true ;; *) suffixed=false ;; esac
+          if [ "$PRERELEASE" != "$suffixed" ]; then
+            echo "::error::mark the release as a pre-release exactly when its version has a -suffix ($version, pre-release: $PRERELEASE)"
+            exit 1
+          fi
 
       - name: Setup node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
-          registry-url: "https://registry.npmjs.org/"
+          node-version: 24
 
       - name: Install dependencies
         run: npm install
 
-      - name: Get version from package.json
-        id: get-version
-        run: echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+      - name: Build
+        run: npm run build
+
+      - name: Run tests
+        run: npm test
+
+      - name: Upload the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    name: Publish
+    needs: build
+    runs-on: ubuntu-latest
+    environment: Release
+    permissions:
+      contents: read
+      id-token: write # can mint npm publish tokens, so this job runs no dependency or third-party action code
+    env:
+      PRERELEASE: ${{ github.event.release.prerelease }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # trusted publishing needs npm 11.5.1 or newer, which Node 24 bundles
+          node-version: 24
+          registry-url: "https://registry.npmjs.org/"
+
+      - name: Download the tested build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist/
 
       - name: Publish to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npm publish --tag ${{ github.event.release.prerelease && 'next' || 'latest' }}
+        run: |
+          test -s dist/index.cjs
+          # without --tag, npm refuses to move latest to a version older than one it already has
+          if [ "$PRERELEASE" = true ]; then set -- --tag next; fi
+          npm publish --provenance --access public --ignore-scripts "$@"
 
+  announce:
+    name: Announce
+    needs: publish
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      TAG_NAME: ${{ github.event.release.tag_name }}
+    steps:
       - name: Send Slack notification
-        uses: slackapi/slack-github-action@v2.0.0
+        uses: slackapi/slack-github-action@485a9d42d3a73031f12ec201c457e2162c45d02d # v2.0.0
         with:
           method: chat.postMessage
+          errors: true
           token: ${{ secrets.SLACK_BOT_TOKEN }}
           payload: |
             {
               "channel": "${{ secrets.SLACK_CHANNEL_ID }}",
-              "text": "New extended-iterable release: v${{ steps.get-version.outputs.version }}",
+              "text": "New extended-iterable release: ${{ env.TAG_NAME }}",
               "blocks": [
                 {
                   "type": "header",
                   "text": {
                     "type": "plain_text",
-                    "text": "New extended-iterable release: v${{ steps.get-version.outputs.version }}"
+                    "text": "New extended-iterable release: ${{ env.TAG_NAME }}"
                   }
                 },
                 {
                   "type": "section",
                   "text": {
                     "type": "mrkdwn",
-                    "text": "https://github.com/harperdb/rocksdb-prebuilds/releases/tag/v${{ steps.get-version.outputs.version }}"
+                    "text": "${{ github.event.release.html_url }}"
                   }
                 }
               ]

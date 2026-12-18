@@ -6,7 +6,7 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+ssh://git@github.com/harperdb/extended-iterable.git"
+    "url": "git+https://github.com/HarperFast/extended-iterable.git"
   },
   "keywords": [
     "iterable",
