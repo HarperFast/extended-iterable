@@ -67,7 +67,7 @@ jobs:
       contents: read
       id-token: write # can mint npm publish tokens, so this job runs no dependency or third-party action code
     env:
-      TAG: ${{ github.event.release.prerelease && 'next' || 'latest' }}
+      PRERELEASE: ${{ github.event.release.prerelease }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -90,7 +90,9 @@ jobs:
       - name: Publish to npm
         run: |
           test -s dist/index.cjs
-          npm publish --provenance --access public --ignore-scripts --tag "$TAG"
+          # without --tag, npm refuses to move latest to a version older than one it already has
+          if [ "$PRERELEASE" = true ]; then set -- --tag next; fi
+          npm publish --provenance --access public --ignore-scripts "$@"
 
   announce:
     name: Announce
