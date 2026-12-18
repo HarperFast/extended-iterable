@@ -26,7 +26,11 @@ jobs:
             echo "::error::release tag $TAG_NAME does not match package.json version $version; tag the release v$version"
             exit 1
           fi
-          case "${version%%+*}" in *-*) suffixed=true ;; *) suffixed=false ;; esac
+          case "$version" in *+*)
+            echo "::error::npm drops +build metadata, so set a version without it ($version)"
+            exit 1
+          esac
+          case "$version" in *-*) suffixed=true ;; *) suffixed=false ;; esac
           if [ "$PRERELEASE" != "$suffixed" ]; then
             echo "::error::mark the release as a pre-release exactly when its version has a -suffix ($version, pre-release: $PRERELEASE)"
             exit 1
@@ -110,14 +114,19 @@ jobs:
             ' "$1" "$2"
           }
           current=$(npm view "$name" "dist-tags.$TAG")
-          existing=$(npm view "$name@$version" version)
+          # npm 11 exits with E404 for a version it does not have
+          if ! existing=$(npm view "$name@$version" version 2> "$RUNNER_TEMP/npm-view.log"); then
+            cat "$RUNNER_TEMP/npm-view.log" >&2
+            grep -q E404 "$RUNNER_TEMP/npm-view.log" || exit 1
+            existing=
+          fi
           if [ "$existing" = "$version" ]; then
             built_from=$(npm view "$name@$version" gitHead)
             if [ "$built_from" != "$(git rev-parse HEAD)" ]; then
               echo "::error::npm already has $name@$version, built from ${built_from:-an unknown commit} rather than this release's commit; release a new version"
               exit 1
             fi
-            if [ "$(compare "${current:-0.0.0-0}" "$version")" = -1 ]; then
+            if [ -z "$current" ] || [ "$(compare "$current" "$version")" = -1 ]; then
               echo "::error::npm has $name@$version, but its $TAG dist-tag is at ${current:-nothing}; run npm dist-tag add $name@$version $TAG"
               exit 1
             fi
@@ -129,7 +138,8 @@ jobs:
             echo "::error::npm's $TAG dist-tag is already at $current, newer than $version"
             exit 1
           fi
-          npm publish --provenance --access public --tag "$TAG"
+          test -s dist/index.cjs
+          npm publish --provenance --access public --ignore-scripts --tag "$TAG"
           echo "published=true" >> "$GITHUB_OUTPUT"
 
   announce:
