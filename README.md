@@ -88,6 +88,10 @@ for (let entry of mapped) {
 ```
 A `mapError` callback can return a value to continue iterating, or throw an error to terminate the iteration.
 
+## Development
+
+This repo uses [pnpm](https://pnpm.io): run `pnpm install`, then `pnpm run build` and `pnpm test`. pnpm installs a dependency version only once it has been on npm for 3 days (`minimumReleaseAge` in `pnpm-workspace.yaml`), so a compromised release is usually caught before it reaches this repo.
+
 ## Releasing
 
 To release, set the new `version` in `package.json` through a PR, without `+build` metadata, which npm drops, then publish a GitHub release tagged `v` plus that version, such as `v1.0.6`. The [publish workflow](.github/workflows/publish.yaml) then builds, tests and publishes that version to npm through npm trusted publishing. Mark the release as a pre-release exactly when the version has a `-` suffix, such as `2.0.0-next.0`: pre-releases go to the `next` dist-tag and other releases to `latest`. npm refuses a stable release older than the newest stable version it already has.
