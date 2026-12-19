@@ -90,7 +90,7 @@ A `mapError` callback can return a value to continue iterating, or throw an erro
 
 ## Development
 
-This repo uses Node.js 24 and pnpm. [Install pnpm](https://pnpm.io/installation) 10 or newer, and it switches itself to the version in `package.json`. Then run `pnpm install`, `pnpm run build` and `pnpm test`. pnpm installs only dependency versions that have been on npm for at least 3 days (`minimumReleaseAge` in `pnpm-workspace.yaml`), so a compromised release is usually caught before it reaches this repo. That includes versions already in the lockfile, so the release build fails rather than install a younger one.
+This repo uses Node.js 24 and pnpm. Install pnpm 12 or newer (`npm install -g pnpm`), and it switches itself to the version in `package.json`. Then run `pnpm install`, `pnpm run build` and `pnpm test`. pnpm installs only dependency versions that have been on npm for at least 3 days (`minimumReleaseAge` in `pnpm-workspace.yaml`), so a compromised release is usually caught before it reaches this repo. That includes versions already in the lockfile, so the release build fails rather than install a younger one. A registry mirror that leaves out publish times fails the install too.
 
 ## Releasing
 
