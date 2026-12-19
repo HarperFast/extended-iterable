@@ -90,7 +90,7 @@ A `mapError` callback can return a value to continue iterating, or throw an erro
 
 ## Development
 
-This repo uses pnpm. [Install it](https://pnpm.io/installation), and it switches itself to the version in `package.json`. Then run `pnpm install`, `pnpm run build` and `pnpm test`. When pnpm resolves a dependency, it picks only versions that have been on npm for at least 3 days (`minimumReleaseAge` in `pnpm-workspace.yaml`), so a compromised release is usually caught before it reaches this repo. A frozen install, as in the release build, installs the lockfile exactly.
+This repo uses Node.js 24 and pnpm. [Install pnpm](https://pnpm.io/installation) 10 or newer, and it switches itself to the version in `package.json`. Then run `pnpm install`, `pnpm run build` and `pnpm test`. pnpm installs only dependency versions that have been on npm for at least 3 days (`minimumReleaseAge` in `pnpm-workspace.yaml`), so a compromised release is usually caught before it reaches this repo. That includes versions already in the lockfile, so the release build fails rather than install a younger one.
 
 ## Releasing
 
