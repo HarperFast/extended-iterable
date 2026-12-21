@@ -1,6 +1,6 @@
-[![license](https://img.shields.io/badge/license-MIT-brightgreen)](LICENSE)
-[![npm version](https://img.shields.io/npm/v/extended-iterable.svg?style=flat-square)](https://www.npmjs.org/package/extended-iterable)
-[![npm downloads](https://img.shields.io/npm/dw/extended-iterable)](https://www.npmjs.org/package/extended-iterable)
+[![license](https://img.shields.io/npm/l/@harperfast/extended-iterable)](https://github.com/HarperFast/extended-iterable/blob/main/LICENSE)
+[![npm version](https://img.shields.io/npm/v/@harperfast/extended-iterable)](https://www.npmjs.com/package/@harperfast/extended-iterable)
+[![npm downloads](https://img.shields.io/npm/dw/@harperfast/extended-iterable)](https://www.npmjs.com/package/@harperfast/extended-iterable)
 
 The extended-iterable package provides a class that implements the Iterable/Iterator protocol and provides array-like methods
 with lazy evaluation, similar to [iterators helpers](https://github.com/tc39/proposal-iterator-helpers). However,
@@ -13,7 +13,7 @@ with no arguments and assigned (or overridden with) an `iterate` method that ret
 
 For example, we can create an `ExtendedIterable`:
 ```javascript
-import { ExtendedIterable } from '@harperdb/extended-iterable';
+import { ExtendedIterable } from '@harperfast/extended-iterable';
 
 function performQuery() {
 	let results = new ExtendedIterable();
