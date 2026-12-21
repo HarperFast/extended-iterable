@@ -12,6 +12,7 @@ if (!Symbol.asyncIterator) {
 	Symbol.asyncIterator = Symbol.for('Symbol.asyncIterator');
 }
 const NO_OPTIONS = {};
+const HANDLED_RESOLUTIONS = new WeakSet();
 
 export class ExtendedIterable {
 	constructor(sourceArray) {
@@ -389,13 +390,19 @@ export class ExtendedIterable {
 		return this.iterator.next();
 	}
 	toJSON() {
-		if (this.asArray && this.asArray.forEach) {
-			return this.asArray;
+		const asArray = this.asArray;
+		if (asArray && asArray.forEach) {
+			return asArray;
+		}
+		// a caller can catch this error without ever reading resolution
+		if (asArray && asArray.then && !HANDLED_RESOLUTIONS.has(asArray)) {
+			asArray.then(undefined, () => {});
+			HANDLED_RESOLUTIONS.add(asArray);
 		}
 		const error = new Error(
 			'Can not serialize async iterables without first calling resolving asArray',
 		);
-		error.resolution = this.asArray;
+		error.resolution = asArray;
 		throw error;
 		//return Array.from(this)
 	}
@@ -407,13 +414,19 @@ export class ExtendedIterable {
 			let iterable = this;
 			Object.defineProperty(array, 'iterable', { value: iterable });
 			function next(result) {
-				while (result.done !== true) {
-					if (result.then) {
-						return result.then(next);
-					} else {
+				try {
+					while (result.done !== true) {
+						if (result.then) {
+							// not returned: that would keep every async step's promise pending until the end
+							result.then(next, reject);
+							return;
+						}
 						array.push(result.value);
+						result = iterator.next();
 					}
-					result = iterator.next();
+				} catch (error) {
+					reject(error);
+					return;
 				}
 				resolve((iterable._asArray = array));
 			}
