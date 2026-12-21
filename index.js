@@ -12,6 +12,7 @@ if (!Symbol.asyncIterator) {
 	Symbol.asyncIterator = Symbol.for('Symbol.asyncIterator');
 }
 const NO_OPTIONS = {};
+const HANDLED_RESOLUTIONS = new WeakSet();
 
 export class ExtendedIterable {
 	constructor(sourceArray) {
@@ -393,6 +394,11 @@ export class ExtendedIterable {
 		if (asArray && asArray.forEach) {
 			return asArray;
 		}
+		// a caller can catch this error without ever reading resolution
+		if (asArray && asArray.then && !HANDLED_RESOLUTIONS.has(asArray)) {
+			asArray.then(undefined, () => {});
+			HANDLED_RESOLUTIONS.add(asArray);
+		}
 		const error = new Error(
 			'Can not serialize async iterables without first calling resolving asArray',
 		);
@@ -402,42 +408,31 @@ export class ExtendedIterable {
 	}
 	get asArray() {
 		if (this._asArray) return this._asArray;
-		let failed = false;
 		let promise = new Promise((resolve, reject) => {
-			let iterator;
+			let iterator = this.iterate(true);
 			let array = [];
 			let iterable = this;
 			Object.defineProperty(array, 'iterable', { value: iterable });
-			// a failed collection is not cached, so the next asArray iterates again
-			function fail(error) {
-				failed = true;
-				iterable._asArray = undefined;
-				reject(error);
-			}
 			function next(result) {
 				try {
 					while (result.done !== true) {
 						if (result.then) {
-							return result.then(next, fail);
-						} else {
-							array.push(result.value);
+							// not returned: that would keep every async step's promise pending until the end
+							result.then(next, reject);
+							return;
 						}
+						array.push(result.value);
 						result = iterator.next();
 					}
 				} catch (error) {
-					return fail(error);
+					reject(error);
+					return;
 				}
 				resolve((iterable._asArray = array));
 			}
-			try {
-				iterator = this.iterate(true);
-				next(iterator.next());
-			} catch (error) {
-				fail(error);
-			}
+			next(iterator.next());
 		});
 		promise.iterable = this;
-		if (failed) return promise;
 		return this._asArray || (this._asArray = promise);
 	}
 	resolveData() {

@@ -71,6 +71,12 @@ let sliced = extendedIterable.slice(10, 20); // skip first 10 and get next 10
 ```
 
 If you want to get a true array from the results, the `asArray` property will return the results as an array.
+When the source iterates asynchronously, `asArray` returns a promise for the array instead. If iteration fails,
+synchronously or not, `asArray` returns a promise that rejects with the error. `asArray` iterates only once: reading it
+again returns the same promise while it is pending, the array once it resolves, and the same rejected promise after a
+failure. A derived iterable (`map`, `filter`, `flatMap`, `concat`, `slice`, `mapError`) over an async source cannot be
+collected with `asArray` yet, and async callbacks are not awaited
+([#18](https://github.com/HarperFast/extended-iterable/issues/18)).
 
 ### Catching Errors in iteration
 With an array, `map` and `filter` callbacks are immediately executed, but wit iterators, they are executed during iteration, so if an error occurs during iteration, the error will be thrown when the iteration is attempted. It is also critical that when an iteration is finished, the cursor is closed, so by default, if an error occurs during iteration, the cursor will immediately be closed. However, if you want to catch errors that occur in `map` (and `flatMap`) callbacks during iteration, you can use the `mapError` method to catch errors that occur during iteration, and allow iteration to continue (without closing the cursor). For example:
